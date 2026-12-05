@@ -28,10 +28,12 @@ public struct AddTaskView: View {
 
     var initialDate: Date
     var editingTask: TaskItem?
+    var initialUnscheduled: Bool
 
     @State private var title: String = ""
     @State private var notes: String = ""
     @State private var dueDate: Date = Date()
+    @State private var isUnscheduled: Bool = false
     @State private var priority: TaskPriority = .medium
     @State private var hasReminder: Bool = false
     @State private var reminderDate: Date = Date()
@@ -42,10 +44,16 @@ public struct AddTaskView: View {
     @State private var newSubtaskTitle: String = ""
     @State private var showQuickFill: Bool = true
 
-    public init(taskManager: TaskManager, initialDate: Date, editingTask: TaskItem? = nil) {
+    public init(
+        taskManager: TaskManager,
+        initialDate: Date,
+        editingTask: TaskItem? = nil,
+        initialUnscheduled: Bool = false
+    ) {
         self.taskManager = taskManager
         self.initialDate = initialDate
         self.editingTask = editingTask
+        self.initialUnscheduled = initialUnscheduled
     }
 
     private var isEditing: Bool { editingTask != nil }
@@ -130,54 +138,75 @@ public struct AddTaskView: View {
 
                 // ─── ДАТА И ПОВТОР ────────────────────────────────────────
                 Section(header: Text("ДАТА И ПОВТОР")) {
-                    DatePicker("Дата", selection: $dueDate, displayedComponents: [.date, .hourAndMinute])
-                        .datePickerStyle(.compact)
-
-                    // Простой тумблер «повторять каждую неделю»
-                    Toggle(isOn: $weeklyRepeat) {
+                    Toggle(isOn: $isUnscheduled) {
                         HStack(spacing: 10) {
-                            Image(systemName: weeklyRepeat ? "repeat.circle.fill" : "repeat.circle")
-                                .foregroundColor(weeklyRepeat ? .accentColor : .secondary)
-                                .font(.system(size: 20))
+                            Image(systemName: isUnscheduled ? "tray.full.fill" : "tray.full")
+                                .foregroundColor(isUnscheduled ? .accentColor : .secondary)
+                                .font(.system(size: 18))
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Повторять каждую неделю")
+                                Text("Без даты (в планах)")
                                     .font(.system(size: 15))
-                                if weeklyRepeat {
-                                    Text("Каждый \(weekdayName(from: dueDate))")
+                                if isUnscheduled {
+                                    Text("Задача попадёт на полочку «Без даты»")
                                         .font(.caption)
                                         .foregroundColor(.secondary)
                                 }
                             }
                         }
                     }
-                    .onChange(of: weeklyRepeat) {
-                        recurrence = weeklyRepeat ? .weekly : .none
-                    }
-                    .onChange(of: dueDate) {
-                        // Когда тумблер включён, recurrence всегда остаётся weekly
-                        if weeklyRepeat { recurrence = .weekly }
+
+                    if !isUnscheduled {
+                        DatePicker("Дата", selection: $dueDate, displayedComponents: [.date, .hourAndMinute])
+                            .datePickerStyle(.compact)
+
+                        // Простой тумблер «повторять каждую неделю»
+                        Toggle(isOn: $weeklyRepeat) {
+                            HStack(spacing: 10) {
+                                Image(systemName: weeklyRepeat ? "repeat.circle.fill" : "repeat.circle")
+                                    .foregroundColor(weeklyRepeat ? .accentColor : .secondary)
+                                    .font(.system(size: 20))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Повторять каждую неделю")
+                                        .font(.system(size: 15))
+                                    if weeklyRepeat {
+                                        Text("Каждый \(weekdayName(from: dueDate))")
+                                            .font(.caption)
+                                            .foregroundColor(.secondary)
+                                    }
+                                }
+                            }
+                        }
+                        .onChange(of: weeklyRepeat) {
+                            recurrence = weeklyRepeat ? .weekly : .none
+                        }
+                        .onChange(of: dueDate) {
+                            // Когда тумблер включён, recurrence всегда остаётся weekly
+                            if weeklyRepeat { recurrence = .weekly }
+                        }
                     }
                 }
 
                 // ─── НАПОМИНАНИЕ ──────────────────────────────────────────
-                Section(header: Text("НАПОМИНАНИЕ")) {
-                    Toggle(isOn: $hasReminder) {
-                        HStack(spacing: 8) {
-                            Image(systemName: hasReminder ? "bell.fill" : "bell")
-                                .foregroundColor(hasReminder ? .orange : .secondary)
-                            Text("Уведомить в срок")
+                if !isUnscheduled {
+                    Section(header: Text("НАПОМИНАНИЕ")) {
+                        Toggle(isOn: $hasReminder) {
+                            HStack(spacing: 8) {
+                                Image(systemName: hasReminder ? "bell.fill" : "bell")
+                                    .foregroundColor(hasReminder ? .orange : .secondary)
+                                Text("Уведомить в срок")
+                            }
                         }
-                    }
-                    .onChange(of: hasReminder) {
-                        if hasReminder {
-                            NotificationManager.shared.requestAuthorization()
-                            if reminderDate < Date() { reminderDate = dueDate }
+                        .onChange(of: hasReminder) {
+                            if hasReminder {
+                                NotificationManager.shared.requestAuthorization()
+                                if reminderDate < Date() { reminderDate = dueDate }
+                            }
                         }
-                    }
 
-                    if hasReminder {
-                        DatePicker("Время напоминания", selection: $reminderDate, displayedComponents: [.date, .hourAndMinute])
-                            .datePickerStyle(.compact)
+                        if hasReminder {
+                            DatePicker("Время напоминания", selection: $reminderDate, displayedComponents: [.date, .hourAndMinute])
+                                .datePickerStyle(.compact)
+                        }
                     }
                 }
 
@@ -251,6 +280,7 @@ public struct AddTaskView: View {
                     title = task.title
                     notes = task.notes
                     dueDate = task.dueDate
+                    isUnscheduled = task.isUnscheduled
                     priority = task.priority
                     hasReminder = task.hasReminder
                     reminderDate = task.reminderDate ?? task.dueDate
@@ -260,6 +290,10 @@ public struct AddTaskView: View {
                     subtasks = task.subtasks
                     showQuickFill = false
                 } else {
+                    isUnscheduled = initialUnscheduled
+                    if !taskManager.categories.contains(where: { $0.id == categoryId && $0.id != "all" }) {
+                        categoryId = taskManager.categories.first(where: { $0.id != "all" })?.id ?? "russian"
+                    }
                     let calendar = Calendar.current
                     let now = Date()
                     let hour = calendar.component(.hour, from: now)
@@ -291,10 +325,11 @@ public struct AddTaskView: View {
             task.title = trimmedTitle
             task.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
             task.dueDate = dueDate
+            task.isUnscheduled = isUnscheduled
             task.priority = priority
-            task.hasReminder = hasReminder
-            task.reminderDate = hasReminder ? reminderDate : nil
-            task.recurrence = recurrence
+            task.hasReminder = isUnscheduled ? false : hasReminder
+            task.reminderDate = (isUnscheduled || !hasReminder) ? nil : reminderDate
+            task.recurrence = isUnscheduled ? .none : recurrence
             task.categoryId = categoryId
             task.subtasks = subtasks
             taskManager.updateTask(task)
@@ -308,7 +343,8 @@ public struct AddTaskView: View {
                 reminderDate: hasReminder ? reminderDate : nil,
                 recurrence: recurrence,
                 categoryId: categoryId,
-                subtasks: subtasks
+                subtasks: subtasks,
+                isUnscheduled: isUnscheduled
             )
         }
         presentationMode.wrappedValue.dismiss()

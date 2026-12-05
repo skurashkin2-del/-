@@ -124,6 +124,11 @@ public struct TaskItem: Identifiable, Codable, Equatable {
     public var recurrence: RecurrenceRule
     public var categoryId: String
     public var subtasks: [SubTask]
+    public var isUnscheduled: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, notes, dueDate, isCompleted, priority, createdAt, hasReminder, reminderDate, recurrence, categoryId, subtasks, isUnscheduled
+    }
 
     public init(
         id: UUID = UUID(),
@@ -137,7 +142,8 @@ public struct TaskItem: Identifiable, Codable, Equatable {
         reminderDate: Date? = nil,
         recurrence: RecurrenceRule = .none,
         categoryId: String = "russian",
-        subtasks: [SubTask] = []
+        subtasks: [SubTask] = [],
+        isUnscheduled: Bool = false
     ) {
         self.id = id
         self.title = title
@@ -151,6 +157,24 @@ public struct TaskItem: Identifiable, Codable, Equatable {
         self.recurrence = recurrence
         self.categoryId = categoryId
         self.subtasks = subtasks
+        self.isUnscheduled = isUnscheduled
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        title = try container.decode(String.self, forKey: .title)
+        notes = try container.decodeIfPresent(String.self, forKey: .notes) ?? ""
+        dueDate = try container.decodeIfPresent(Date.self, forKey: .dueDate) ?? Date()
+        isCompleted = try container.decodeIfPresent(Bool.self, forKey: .isCompleted) ?? false
+        priority = try container.decodeIfPresent(TaskPriority.self, forKey: .priority) ?? .medium
+        createdAt = try container.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
+        hasReminder = try container.decodeIfPresent(Bool.self, forKey: .hasReminder) ?? false
+        reminderDate = try container.decodeIfPresent(Date.self, forKey: .reminderDate)
+        recurrence = try container.decodeIfPresent(RecurrenceRule.self, forKey: .recurrence) ?? .none
+        categoryId = try container.decodeIfPresent(String.self, forKey: .categoryId) ?? "russian"
+        subtasks = try container.decodeIfPresent([SubTask].self, forKey: .subtasks) ?? []
+        isUnscheduled = try container.decodeIfPresent(Bool.self, forKey: .isUnscheduled) ?? false
     }
 }
 

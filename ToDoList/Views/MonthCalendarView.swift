@@ -537,6 +537,7 @@ public struct DayDetailSheet: View {
     @State private var highlightTitle: String = ""
     @State private var highlightColor: Color = Color(hex: "#EF4444") ?? .red
     @State private var isShowingAddTask: Bool = false
+    @State private var isShowingCopySheet: Bool = false
     @State private var taskToEdit: TaskItem? = nil
 
     private var formattedTitle: String {
@@ -562,6 +563,12 @@ public struct DayDetailSheet: View {
                     // Highlight / Event Section
                     dayHighlightCard
 
+                    // Permanent Courses for this weekday
+                    let courses = taskManager.courseBlocks(for: date)
+                    if !courses.isEmpty {
+                        dayCoursesCard(courses: courses)
+                    }
+
                     // Tasks Section (just like main screen)
                     tasksSection
                 }
@@ -578,19 +585,33 @@ public struct DayDetailSheet: View {
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(action: {
-                        isShowingAddTask = true
-                    }) {
-                        HStack(spacing: 4) {
-                            Image(systemName: "plus.circle.fill")
-                            Text("Задача")
+                    HStack(spacing: 10) {
+                        if !dayTasks.isEmpty {
+                            Button(action: {
+                                isShowingCopySheet = true
+                            }) {
+                                Image(systemName: "doc.on.doc")
+                                    .font(.system(size: 14, weight: .semibold))
+                            }
                         }
-                        .font(.system(size: 14, weight: .bold))
+
+                        Button(action: {
+                            isShowingAddTask = true
+                        }) {
+                            HStack(spacing: 4) {
+                                Image(systemName: "plus.circle.fill")
+                                Text("Задача")
+                            }
+                            .font(.system(size: 14, weight: .bold))
+                        }
                     }
                 }
             }
             .sheet(isPresented: $isShowingAddTask) {
                 AddTaskView(taskManager: taskManager, initialDate: date)
+            }
+            .sheet(isPresented: $isShowingCopySheet) {
+                CopyScheduleSheet(taskManager: taskManager, sourceDate: date)
             }
             .sheet(item: $taskToEdit) { task in
                 AddTaskView(taskManager: taskManager, initialDate: task.dueDate, editingTask: task)
@@ -781,6 +802,38 @@ public struct DayDetailSheet: View {
         )
     }
 
+    private func dayCoursesCard(courses: [CourseBlock]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: "clock.badge.checkmark")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundColor(.accentColor)
+                Text("Занятия по расписанию")
+                    .font(.system(size: 13, weight: .bold))
+                Spacer()
+            }
+
+            ForEach(courses) { block in
+                let catColor = taskManager.categories.first(where: { $0.id == block.categoryId })?.color ?? .accentColor
+                HStack(spacing: 8) {
+                    Circle()
+                        .fill(catColor)
+                        .frame(width: 7, height: 7)
+                    Text(block.timeRangeString)
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(catColor)
+                    Text(block.title)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(.primary)
+                    Spacer()
+                }
+            }
+        }
+        .padding(12)
+        .background(Color(UIColor.systemBackground))
+        .cornerRadius(14)
+    }
+
     // MARK: - Tasks List Card (same TaskRowView as main screen)
     private var tasksSection: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -844,6 +897,14 @@ public struct DayDetailSheet: View {
                                 taskToEdit = task
                             } label: {
                                 Label("Редактировать", systemImage: "pencil")
+                            }
+
+                            Button {
+                                withAnimation {
+                                    taskManager.moveTaskToBacklog(task)
+                                }
+                            } label: {
+                                Label("Убрать в «Без даты»", systemImage: "tray.full")
                             }
 
                             Button(role: .destructive) {

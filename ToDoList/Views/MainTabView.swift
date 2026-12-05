@@ -2,6 +2,7 @@ import SwiftUI
 
 public struct MainTabView: View {
     @StateObject private var taskManager = TaskManager()
+    @ObservedObject private var themeManager = ThemeManager.shared
     @State private var selectedTab: Int = 0
 
     public init() {}
@@ -19,6 +20,21 @@ public struct MainTabView: View {
                     Label("Календарь", systemImage: "calendar")
                 }
                 .tag(1)
+
+            BacklogView(taskManager: taskManager)
+                .tabItem {
+                    Label("Без даты", systemImage: "tray.full")
+                }
+                .badge(taskManager.pendingUnscheduledCount)
+                .tag(2)
+
+            ScheduleView(taskManager: taskManager)
+                .tabItem {
+                    Label("Курсы", systemImage: "clock.badge.checkmark")
+                }
+                .tag(3)
         }
+        .tint(themeManager.accentColor)
+        .accentColor(themeManager.accentColor)
     }
 }

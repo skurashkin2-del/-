@@ -18,6 +18,8 @@ public struct ContentView: View {
     @State private var isShowingStats: Bool = false
     @State private var isShowingSearch: Bool = false
     @State private var isShowingWeeklyExport: Bool = false
+    @State private var isShowingSettings: Bool = false
+    @State private var isShowingCopySheet: Bool = false
     @State private var taskToEdit: TaskItem? = nil
 
     private let calendar = Calendar.current
@@ -83,6 +85,12 @@ public struct ContentView: View {
                     categorySelectorView
                         .background(Color(UIColor.systemBackground))
                         .shadow(color: Color.black.opacity(0.04), radius: 4, x: 0, y: 2)
+
+                    // Today's Permanent Course Blocks (if any)
+                    let todayCourses = taskManager.courseBlocks(for: selectedDate)
+                    if !todayCourses.isEmpty {
+                        dailyCoursesStripView(courses: todayCourses)
+                    }
 
                     // Subheader with progress & Streak
                     VStack(alignment: .leading, spacing: 8) {
@@ -182,6 +190,16 @@ public struct ContentView: View {
                                         Label("Удалить", systemImage: "trash")
                                     }
                                 }
+                                .swipeActions(edge: .leading, allowsFullSwipe: false) {
+                                    Button {
+                                        withAnimation {
+                                            taskManager.moveTaskToBacklog(task)
+                                        }
+                                    } label: {
+                                        Label("Без даты", systemImage: "tray.full")
+                                    }
+                                    .tint(.indigo)
+                                }
                             }
                         }
                         .listStyle(.plain)
@@ -232,11 +250,23 @@ public struct ContentView: View {
                             Image(systemName: "square.and.arrow.up")
                                 .font(.system(size: 14, weight: .semibold))
                         }
+
+                        Button(action: { isShowingSettings = true }) {
+                            Image(systemName: "gearshape")
+                                .font(.system(size: 15, weight: .semibold))
+                        }
                     }
                 }
 
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    HStack(spacing: 14) {
+                    HStack(spacing: 12) {
+                        Button(action: {
+                            isShowingCopySheet = true
+                        }) {
+                            Image(systemName: "doc.on.doc")
+                                .font(.system(size: 15, weight: .semibold))
+                        }
+
                         Button(action: {
                             isShowingSearch = true
                         }) {
@@ -267,6 +297,12 @@ public struct ContentView: View {
             }
             .sheet(isPresented: $isShowingWeeklyExport) {
                 WeeklyExportView(taskManager: taskManager)
+            }
+            .sheet(isPresented: $isShowingSettings) {
+                SettingsView(taskManager: taskManager)
+            }
+            .sheet(isPresented: $isShowingCopySheet) {
+                CopyScheduleSheet(taskManager: taskManager, sourceDate: selectedDate)
             }
             .onChange(of: scenePhase) {
                 if scenePhase == .active {
@@ -307,6 +343,44 @@ public struct ContentView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
         .background(Color.orange.opacity(0.12))
+    }
+
+    private func dailyCoursesStripView(courses: [CourseBlock]) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                HStack(spacing: 4) {
+                    Image(systemName: "clock.badge.checkmark")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(.accentColor)
+                    Text("Курсы:")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(.secondary)
+                }
+
+                ForEach(courses) { block in
+                    let catColor = taskManager.categories.first(where: { $0.id == block.categoryId })?.color ?? .accentColor
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(catColor)
+                            .frame(width: 6, height: 6)
+                        Text(block.timeRangeString)
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(catColor)
+                        Text(block.title)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(.primary)
+                            .lineLimit(1)
+                    }
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 5)
+                    .background(catColor.opacity(0.1))
+                    .clipShape(Capsule())
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 6)
+        }
+        .background(Color(UIColor.secondarySystemGroupedBackground))
     }
 
     private var categorySelectorView: some View {

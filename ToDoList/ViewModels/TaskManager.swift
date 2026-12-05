@@ -2,6 +2,13 @@ import Foundation
 import Combine
 import WidgetKit
 
+public struct HeatmapDayCell: Identifiable {
+    public let id: String
+    public let date: Date
+    public let count: Int
+    public let isFuture: Bool
+}
+
 public class TaskManager: ObservableObject {
     @Published public var tasks: [TaskItem] = [] {
         didSet {
@@ -16,17 +23,31 @@ public class TaskManager: ObservableObject {
         }
     }
 
-    @Published public var categories: [TaskCategory] = TaskCategory.defaults
+    @Published public var courseBlocks: [CourseBlock] = [] {
+        didSet {
+            saveCourseBlocks()
+        }
+    }
+
+    @Published public var categories: [TaskCategory] = TaskCategory.defaults {
+        didSet {
+            saveCategories()
+        }
+    }
 
     private let storageKey = "TodoList_UserTasks_Storage_v1"
     private let dayHighlightsStorageKey = "TodoList_DayHighlights_v1"
+    private let courseBlocksStorageKey = "TodoList_CourseBlocks_v1"
+    private let categoriesStorageKey = "TodoList_Categories_v1"
     private let widgetSuiteName = "group.com.user.todolist"
     private let widgetStorageKey = "widget_today_tasks"
     private let calendar = Calendar.current
 
     public init() {
+        loadCategories()
         loadTasks()
         loadDayHighlights()
+        loadCourseBlocks()
         NotificationManager.shared.requestAuthorization()
         NotificationManager.shared.cancelLegacyEveningNotifications()
         syncToWidget()
@@ -35,6 +56,7 @@ public class TaskManager: ObservableObject {
     // MARK: - Filter by Date and Category
     public func tasks(for date: Date, categoryId: String = "all") -> [TaskItem] {
         tasks.filter { task in
+            guard !task.isUnscheduled else { return false }
             let isSameDay = calendar.isDate(task.dueDate, inSameDayAs: date)
             let matchesCategory = (categoryId == "all" || task.categoryId == categoryId)
             return isSameDay && matchesCategory
@@ -48,19 +70,19 @@ public class TaskManager: ObservableObject {
     }
 
     public func pendingTasksCount(for date: Date) -> Int {
-        tasks.filter { calendar.isDate($0.dueDate, inSameDayAs: date) && !$0.isCompleted }.count
+        tasks.filter { !$0.isUnscheduled && calendar.isDate($0.dueDate, inSameDayAs: date) && !$0.isCompleted }.count
     }
 
     public func totalTasksCount(for date: Date) -> Int {
-        tasks.filter { calendar.isDate($0.dueDate, inSameDayAs: date) }.count
+        tasks.filter { !$0.isUnscheduled && calendar.isDate($0.dueDate, inSameDayAs: date) }.count
     }
 
     public func completedTasksCount(for date: Date) -> Int {
-        tasks.filter { calendar.isDate($0.dueDate, inSameDayAs: date) && $0.isCompleted }.count
+        tasks.filter { !$0.isUnscheduled && calendar.isDate($0.dueDate, inSameDayAs: date) && $0.isCompleted }.count
     }
 
     public func hasTasks(for date: Date) -> Bool {
-        tasks.contains { calendar.isDate($0.dueDate, inSameDayAs: date) }
+        tasks.contains { !$0.isUnscheduled && calendar.isDate($0.dueDate, inSameDayAs: date) }
     }
 
     public func weekDays(for referenceDate: Date) -> [Date] {
@@ -72,10 +94,49 @@ public class TaskManager: ObservableObject {
         }
     }
 
+    // MARK: - Backlog (Tasks without a date)
+    public func unscheduledTasks(categoryId: String = "all") -> [TaskItem] {
+        tasks.filter { task in
+            task.isUnscheduled && (categoryId == "all" || task.categoryId == categoryId)
+        }
+        .sorted { (t1, t2) -> Bool in
+            if t1.isCompleted != t2.isCompleted {
+                return !t1.isCompleted
+            }
+            return t1.createdAt > t2.createdAt
+        }
+    }
+
+    public var pendingUnscheduledCount: Int {
+        tasks.filter { $0.isUnscheduled && !$0.isCompleted }.count
+    }
+
+    public func scheduleTask(_ task: TaskItem, on date: Date) {
+        guard let index = tasks.firstIndex(where: { $0.id == task.id }) else { return }
+        let hour = calendar.component(.hour, from: tasks[index].dueDate)
+        let minute = calendar.component(.minute, from: tasks[index].dueDate)
+        let targetDate = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: date) ?? date
+
+        tasks[index].isUnscheduled = false
+        tasks[index].dueDate = targetDate
+        if tasks[index].hasReminder {
+            tasks[index].reminderDate = targetDate
+            NotificationManager.shared.scheduleNotification(for: tasks[index])
+        }
+    }
+
+    public func moveTaskToBacklog(_ task: TaskItem) {
+        guard let index = tasks.firstIndex(where: { $0.id == task.id }) else { return }
+        tasks[index].isUnscheduled = true
+        tasks[index].hasReminder = false
+        tasks[index].recurrence = .none
+        NotificationManager.shared.cancelNotification(for: tasks[index])
+    }
+
     // MARK: - Overdue Tasks (Прошлые невыполненные)
     public func overdueTasks() -> [TaskItem] {
         let startOfToday = calendar.startOfDay(for: Date())
-        return tasks.filter { !$0.isCompleted && $0.dueDate < startOfToday }
+        return tasks.filter { !$0.isUnscheduled && !$0.isCompleted && $0.dueDate < startOfToday }
             .sorted { $0.dueDate < $1.dueDate }
     }
 
@@ -83,7 +144,7 @@ public class TaskManager: ObservableObject {
         let now = Date()
         let startOfToday = calendar.startOfDay(for: now)
         for i in 0..<tasks.count {
-            if !tasks[i].isCompleted && tasks[i].dueDate < startOfToday {
+            if !tasks[i].isUnscheduled && !tasks[i].isCompleted && tasks[i].dueDate < startOfToday {
                 let hour = calendar.component(.hour, from: tasks[i].dueDate)
                 let minute = calendar.component(.minute, from: tasks[i].dueDate)
                 if let newDate = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: now) {
@@ -107,21 +168,23 @@ public class TaskManager: ObservableObject {
         reminderDate: Date? = nil,
         recurrence: RecurrenceRule = .none,
         categoryId: String = "russian",
-        subtasks: [SubTask] = []
+        subtasks: [SubTask] = [],
+        isUnscheduled: Bool = false
     ) {
         let newTask = TaskItem(
             title: title.trimmingCharacters(in: .whitespacesAndNewlines),
             notes: notes.trimmingCharacters(in: .whitespacesAndNewlines),
             dueDate: dueDate,
             priority: priority,
-            hasReminder: hasReminder,
-            reminderDate: reminderDate,
-            recurrence: recurrence,
+            hasReminder: isUnscheduled ? false : hasReminder,
+            reminderDate: isUnscheduled ? nil : reminderDate,
+            recurrence: isUnscheduled ? .none : recurrence,
             categoryId: categoryId,
-            subtasks: subtasks
+            subtasks: subtasks,
+            isUnscheduled: isUnscheduled
         )
         tasks.append(newTask)
-        if newTask.hasReminder {
+        if newTask.hasReminder && !newTask.isUnscheduled {
             NotificationManager.shared.scheduleNotification(for: newTask)
         }
     }
@@ -274,6 +337,112 @@ public class TaskManager: ObservableObject {
         .sorted { $0.id < $1.id }
     }
 
+    // MARK: - Copy Day / Week
+    @discardableResult
+    public func copyDayTasks(from sourceDate: Date, to targetDate: Date, includeCompleted: Bool = true) -> Int {
+        let sourceTasks = tasks(for: sourceDate).filter { includeCompleted || !$0.isCompleted }
+        guard !sourceTasks.isEmpty else { return 0 }
+
+        var copiedCount = 0
+        for item in sourceTasks {
+            let hour = calendar.component(.hour, from: item.dueDate)
+            let minute = calendar.component(.minute, from: item.dueDate)
+            let newDue = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: targetDate) ?? targetDate
+            let resetSubtasks = item.subtasks.map { SubTask(id: UUID(), title: $0.title, isCompleted: false) }
+
+            let cloned = TaskItem(
+                id: UUID(),
+                title: item.title,
+                notes: item.notes,
+                dueDate: newDue,
+                isCompleted: false,
+                priority: item.priority,
+                createdAt: Date(),
+                hasReminder: false,
+                reminderDate: nil,
+                recurrence: item.recurrence,
+                categoryId: item.categoryId,
+                subtasks: resetSubtasks,
+                isUnscheduled: false
+            )
+            tasks.append(cloned)
+            copiedCount += 1
+        }
+        return copiedCount
+    }
+
+    @discardableResult
+    public func copyWeekTasks(from sourceReferenceDate: Date, weeksOffset: Int = 1) -> Int {
+        let sourceDays = weekDays(for: sourceReferenceDate)
+        var totalCopied = 0
+        for day in sourceDays {
+            if let targetDay = calendar.date(byAdding: .day, value: 7 * weeksOffset, to: day) {
+                totalCopied += copyDayTasks(from: day, to: targetDay, includeCompleted: true)
+            }
+        }
+        return totalCopied
+    }
+
+    // MARK: - Permanent Course Blocks (Schedule)
+    public func courseBlocks(forWeekday weekday: Int) -> [CourseBlock] {
+        courseBlocks
+            .filter { $0.weekday == weekday }
+            .sorted { $0.startTotalMinutes < $1.startTotalMinutes }
+    }
+
+    public func courseBlocks(for date: Date) -> [CourseBlock] {
+        let weekday = calendar.component(.weekday, from: date)
+        return courseBlocks(forWeekday: weekday)
+    }
+
+    public func addCourseBlock(_ block: CourseBlock) {
+        courseBlocks.append(block)
+    }
+
+    public func updateCourseBlock(_ block: CourseBlock) {
+        if let idx = courseBlocks.firstIndex(where: { $0.id == block.id }) {
+            courseBlocks[idx] = block
+        }
+    }
+
+    public func deleteCourseBlock(_ block: CourseBlock) {
+        courseBlocks.removeAll { $0.id == block.id }
+    }
+
+    // MARK: - Category Editor Mutations
+    public func addCategory(name: String, icon: String, colorHex: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let newCat = TaskCategory(
+            id: "cat_\(UUID().uuidString.prefix(8))",
+            name: trimmed,
+            icon: icon,
+            colorHex: colorHex
+        )
+        categories.append(newCat)
+    }
+
+    public func updateCategory(_ updated: TaskCategory) {
+        guard updated.id != "all",
+              let idx = categories.firstIndex(where: { $0.id == updated.id }) else { return }
+        categories[idx] = updated
+    }
+
+    public func deleteCategory(_ category: TaskCategory) {
+        guard category.id != "all" else { return }
+        let remaining = categories.filter { $0.id != "all" && $0.id != category.id }
+        guard let fallbackId = remaining.first?.id else { return }
+
+        // Reassign existing tasks & course blocks so no data is lost
+        for i in 0..<tasks.count where tasks[i].categoryId == category.id {
+            tasks[i].categoryId = fallbackId
+        }
+        for i in 0..<courseBlocks.count where courseBlocks[i].categoryId == category.id {
+            courseBlocks[i].categoryId = fallbackId
+        }
+        categories.removeAll { $0.id == category.id }
+    }
+
     // MARK: - Search
     public func searchTasks(query: String) -> [TaskItem] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -291,7 +460,7 @@ public class TaskManager: ObservableObject {
         var streak = 0
         var checkDate = calendar.startOfDay(for: Date())
 
-        let todayTasks = tasks.filter { calendar.isDate($0.dueDate, inSameDayAs: checkDate) }
+        let todayTasks = tasks.filter { !$0.isUnscheduled && calendar.isDate($0.dueDate, inSameDayAs: checkDate) }
         let hasCompletedToday = todayTasks.contains { $0.isCompleted }
 
         if hasCompletedToday {
@@ -304,7 +473,7 @@ public class TaskManager: ObservableObject {
         }
 
         for _ in 0..<365 {
-            let dayTasks = tasks.filter { calendar.isDate($0.dueDate, inSameDayAs: checkDate) }
+            let dayTasks = tasks.filter { !$0.isUnscheduled && calendar.isDate($0.dueDate, inSameDayAs: checkDate) }
             if dayTasks.contains(where: { $0.isCompleted }) {
                 streak += 1
                 guard let prev = calendar.date(byAdding: .day, value: -1, to: checkDate) else { break }
@@ -336,13 +505,56 @@ public class TaskManager: ObservableObject {
         for offset in (0..<7).reversed() {
             if let date = calendar.date(byAdding: .day, value: -offset, to: today) {
                 let count = tasks.filter {
-                    calendar.isDate($0.dueDate, inSameDayAs: date) && $0.isCompleted
+                    !$0.isUnscheduled && calendar.isDate($0.dueDate, inSameDayAs: date) && $0.isCompleted
                 }.count
                 let dayName = formatter.string(from: date).capitalized
                 results.append((dayName: dayName, count: count, date: date))
             }
         }
         return results
+    }
+
+    public func yearlyHeatmapWeeks(weeks: Int = 52) -> [[HeatmapDayCell]] {
+        var ruCal = calendar
+        ruCal.firstWeekday = 2 // Понедельник
+        let today = ruCal.startOfDay(for: Date())
+
+        guard let currentWeekInterval = ruCal.dateInterval(of: .weekOfYear, for: today),
+              let firstWeekStart = ruCal.date(byAdding: .day, value: -7 * (weeks - 1), to: currentWeekInterval.start) else {
+            return []
+        }
+
+        // Pre-count completed scheduled tasks per day key
+        var countsByDay: [String: Int] = [:]
+        for task in tasks where task.isCompleted && !task.isUnscheduled {
+            let key = DayHighlight.dayKey(for: task.dueDate)
+            countsByDay[key, default: 0] += 1
+        }
+
+        var columns: [[HeatmapDayCell]] = []
+        for w in 0..<weeks {
+            var weekCells: [HeatmapDayCell] = []
+            for d in 0..<7 {
+                if let date = ruCal.date(byAdding: .day, value: w * 7 + d, to: firstWeekStart) {
+                    let key = DayHighlight.dayKey(for: date)
+                    let isFuture = date > today
+                    let count = isFuture ? 0 : (countsByDay[key] ?? 0)
+                    weekCells.append(HeatmapDayCell(id: key, date: date, count: count, isFuture: isFuture))
+                }
+            }
+            columns.append(weekCells)
+        }
+        return columns
+    }
+
+    public func completedStatsByCategory() -> [(category: TaskCategory, completed: Int, total: Int)] {
+        categories.filter { $0.id != "all" }.map { cat in
+            let catTasks = tasks.filter { $0.categoryId == cat.id }
+            let completed = catTasks.filter { $0.isCompleted }.count
+            return (category: cat, completed: completed, total: catTasks.count)
+        }
+        .filter { $0.total > 0 }
+        .sorted { $0.completed > $1.completed }
     }
 
     // MARK: - JSON Export
@@ -445,10 +657,11 @@ public class TaskManager: ObservableObject {
         if let savedData = UserDefaults.standard.data(forKey: storageKey),
            let decoded = try? JSONDecoder().decode([TaskItem].self, from: savedData) {
             let validIds = Set(categories.map { $0.id })
+            let fallbackId = categories.first(where: { $0.id != "all" })?.id ?? "russian"
             self.tasks = decoded.map { task in
                 var t = task
                 if !validIds.contains(t.categoryId) {
-                    t.categoryId = "russian"
+                    t.categoryId = fallbackId
                 }
                 return t
             }
@@ -457,6 +670,39 @@ public class TaskManager: ObservableObject {
 
         // ONLY on the very first install when nothing was saved yet
         loadInitialSampleTasks()
+    }
+
+    private func saveCategories() {
+        if let encoded = try? JSONEncoder().encode(categories) {
+            UserDefaults.standard.set(encoded, forKey: categoriesStorageKey)
+        }
+    }
+
+    private func loadCategories() {
+        if let savedData = UserDefaults.standard.data(forKey: categoriesStorageKey),
+           let decoded = try? JSONDecoder().decode([TaskCategory].self, from: savedData),
+           !decoded.isEmpty {
+            var loaded = decoded
+            if !loaded.contains(where: { $0.id == "all" }) {
+                loaded.insert(TaskCategory.defaults[0], at: 0)
+            }
+            self.categories = loaded
+        } else {
+            self.categories = TaskCategory.defaults
+        }
+    }
+
+    private func saveCourseBlocks() {
+        if let encoded = try? JSONEncoder().encode(courseBlocks) {
+            UserDefaults.standard.set(encoded, forKey: courseBlocksStorageKey)
+        }
+    }
+
+    private func loadCourseBlocks() {
+        if let savedData = UserDefaults.standard.data(forKey: courseBlocksStorageKey),
+           let decoded = try? JSONDecoder().decode([CourseBlock].self, from: savedData) {
+            self.courseBlocks = decoded
+        }
     }
 
     private func saveDayHighlights() {
