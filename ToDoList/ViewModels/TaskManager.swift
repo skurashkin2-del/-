@@ -7,7 +7,6 @@ public class TaskManager: ObservableObject {
         didSet {
             saveTasks()
             syncToWidget()
-            NotificationManager.shared.scheduleToxicEveningNotifications(tasks: tasks)
         }
     }
 
@@ -31,8 +30,8 @@ public class TaskManager: ObservableObject {
         loadTasks()
         loadExams()
         NotificationManager.shared.requestAuthorization()
+        NotificationManager.shared.cancelLegacyEveningNotifications()
         syncToWidget()
-        NotificationManager.shared.scheduleToxicEveningNotifications(tasks: tasks)
     }
 
     // MARK: - Filter by Date and Category
