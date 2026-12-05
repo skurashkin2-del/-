@@ -7,6 +7,7 @@ public struct WeeklyExportView: View {
     @State private var renderedImage: UIImage? = nil
     @State private var showingShareSheet: Bool = false
     @State private var savedAlert: Bool = false
+    @State private var showingMonthlyPDF: Bool = false
 
     private let calendar = Calendar.current
 
@@ -102,6 +103,17 @@ public struct WeeklyExportView: View {
                         }
                         .foregroundColor(.accentColor)
                     }
+
+                    Button(action: { showingMonthlyPDF = true }) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "doc.richtext")
+                                .font(.system(size: 15))
+                            Text("Экспорт расписания на месяц в PDF")
+                                .font(.system(size: 14, weight: .semibold))
+                        }
+                        .foregroundColor(.purple)
+                        .padding(.top, 2)
+                    }
                 }
                 .padding(.horizontal, 20)
                 .padding(.vertical, 14)
@@ -120,6 +132,9 @@ public struct WeeklyExportView: View {
                 if let img = renderedImage {
                     ShareActivityView(items: [img])
                 }
+            }
+            .sheet(isPresented: $showingMonthlyPDF) {
+                MonthlyPDFExportView(taskManager: taskManager, initialMonth: referenceDate)
             }
             .alert("Сохранено в Фото!", isPresented: $savedAlert) {
                 Button("OK", role: .cancel) {}

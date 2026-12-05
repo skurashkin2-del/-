@@ -17,7 +17,6 @@ public struct ContentView: View {
     @State private var isShowingAddTask: Bool = false
     @State private var isShowingStats: Bool = false
     @State private var isShowingSearch: Bool = false
-    @State private var isShowingExams: Bool = false
     @State private var isShowingWeeklyExport: Bool = false
     @State private var taskToEdit: TaskItem? = nil
 
@@ -224,22 +223,6 @@ public struct ContentView: View {
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     HStack(spacing: 12) {
-                        Button(action: { isShowingExams = true }) {
-                            HStack(spacing: 4) {
-                                Image(systemName: "timer")
-                                    .font(.system(size: 15, weight: .semibold))
-                                if let nearest = taskManager.upcomingExams.first {
-                                    Text("\(nearest.daysRemaining) дн")
-                                        .font(.system(size: 11, weight: .bold))
-                                }
-                            }
-                            .foregroundColor(.orange)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(Color.orange.opacity(0.12))
-                            .clipShape(Capsule())
-                        }
-
                         Button(action: { isShowingStats = true }) {
                             Image(systemName: "chart.bar.xaxis")
                                 .font(.system(size: 15, weight: .semibold))
@@ -281,9 +264,6 @@ public struct ContentView: View {
             }
             .sheet(isPresented: $isShowingSearch) {
                 SearchView(taskManager: taskManager)
-            }
-            .sheet(isPresented: $isShowingExams) {
-                ExamsView(taskManager: taskManager)
             }
             .sheet(isPresented: $isShowingWeeklyExport) {
                 WeeklyExportView(taskManager: taskManager)

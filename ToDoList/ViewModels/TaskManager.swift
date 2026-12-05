@@ -10,13 +10,6 @@ public class TaskManager: ObservableObject {
         }
     }
 
-    @Published public var exams: [ExamEvent] = [] {
-        didSet {
-            saveExams()
-            syncToWidget()
-        }
-    }
-
     @Published public var dayHighlights: [DayHighlight] = [] {
         didSet {
             saveDayHighlights()
@@ -26,16 +19,13 @@ public class TaskManager: ObservableObject {
     @Published public var categories: [TaskCategory] = TaskCategory.defaults
 
     private let storageKey = "TodoList_UserTasks_Storage_v1"
-    private let examsStorageKey = "TodoList_Exams_Storage_v1"
     private let dayHighlightsStorageKey = "TodoList_DayHighlights_v1"
     private let widgetSuiteName = "group.com.user.todolist"
     private let widgetStorageKey = "widget_today_tasks"
-    private let widgetExamsStorageKey = "widget_exams_list"
     private let calendar = Calendar.current
 
     public init() {
         loadTasks()
-        loadExams()
         loadDayHighlights()
         NotificationManager.shared.requestAuthorization()
         NotificationManager.shared.cancelLegacyEveningNotifications()
@@ -284,34 +274,6 @@ public class TaskManager: ObservableObject {
         .sorted { $0.id < $1.id }
     }
 
-    // MARK: - Exams & Olympiads Mutations
-    public func addExam(title: String, date: Date, categoryId: String, targetScore: String, notes: String) {
-        let newExam = ExamEvent(
-            title: title.trimmingCharacters(in: .whitespacesAndNewlines),
-            date: date,
-            categoryId: categoryId,
-            targetScore: targetScore.trimmingCharacters(in: .whitespacesAndNewlines),
-            notes: notes.trimmingCharacters(in: .whitespacesAndNewlines)
-        )
-        exams.append(newExam)
-    }
-
-    public func updateExam(_ exam: ExamEvent) {
-        if let index = exams.firstIndex(where: { $0.id == exam.id }) {
-            exams[index] = exam
-        }
-    }
-
-    public func deleteExam(_ exam: ExamEvent) {
-        exams.removeAll { $0.id == exam.id }
-    }
-
-    public var upcomingExams: [ExamEvent] {
-        let startOfToday = calendar.startOfDay(for: Date())
-        return exams.filter { $0.date >= startOfToday }
-            .sorted { $0.date < $1.date }
-    }
-
     // MARK: - Search
     public func searchTasks(query: String) -> [TaskItem] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -416,33 +378,19 @@ public class TaskManager: ObservableObject {
             )
         }
 
-        let widgetExams = upcomingExams.prefix(5).map {
-            WidgetExamItem(
-                id: $0.id.uuidString,
-                title: $0.title,
-                daysRemaining: $0.daysRemaining,
-                dateString: $0.formattedDate,
-                categoryId: $0.categoryId
-            )
-        }
-
         let suites = discoverSuites()
 
-        if let tasksData = try? JSONEncoder().encode(widgetItems),
-           let examsData = try? JSONEncoder().encode(widgetExams) {
+        if let tasksData = try? JSONEncoder().encode(widgetItems) {
             for suite in suites {
                 if let groupDefaults = UserDefaults(suiteName: suite) {
                     groupDefaults.set(tasksData, forKey: widgetStorageKey)
-                    groupDefaults.set(examsData, forKey: widgetExamsStorageKey)
                     groupDefaults.synchronize()
                 }
                 if let containerURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: suite) {
                     try? tasksData.write(to: containerURL.appendingPathComponent("widget_tasks.json"))
-                    try? examsData.write(to: containerURL.appendingPathComponent("widget_exams.json"))
                 }
             }
             UserDefaults.standard.set(tasksData, forKey: widgetStorageKey)
-            UserDefaults.standard.set(examsData, forKey: widgetExamsStorageKey)
         }
 
         WidgetCenter.shared.reloadAllTimelines()
@@ -511,12 +459,6 @@ public class TaskManager: ObservableObject {
         loadInitialSampleTasks()
     }
 
-    private func saveExams() {
-        if let encoded = try? JSONEncoder().encode(exams) {
-            UserDefaults.standard.set(encoded, forKey: examsStorageKey)
-        }
-    }
-
     private func saveDayHighlights() {
         if let encoded = try? JSONEncoder().encode(dayHighlights) {
             UserDefaults.standard.set(encoded, forKey: dayHighlightsStorageKey)
@@ -528,44 +470,6 @@ public class TaskManager: ObservableObject {
            let decoded = try? JSONDecoder().decode([DayHighlight].self, from: savedData) {
             self.dayHighlights = decoded
         }
-    }
-
-    private func loadExams() {
-        if let savedData = UserDefaults.standard.data(forKey: examsStorageKey),
-           let decoded = try? JSONDecoder().decode([ExamEvent].self, from: savedData) {
-            self.exams = decoded
-            return
-        }
-
-        // Default initial exams if empty
-        let currentYear = calendar.component(.year, from: Date())
-        var comp = DateComponents()
-        comp.year = currentYear
-        comp.month = 5
-        comp.day = 28
-        let examDate1 = calendar.date(from: comp) ?? Date().addingTimeInterval(86400 * 30)
-
-        comp.day = 31
-        let examDate2 = calendar.date(from: comp) ?? Date().addingTimeInterval(86400 * 33)
-
-        comp.month = 6
-        comp.day = 4
-        let examDate3 = calendar.date(from: comp) ?? Date().addingTimeInterval(86400 * 37)
-
-        comp.day = 8
-        let examDate4 = calendar.date(from: comp) ?? Date().addingTimeInterval(86400 * 41)
-
-        comp.month = 7
-        comp.day = 10
-        let examDate5 = calendar.date(from: comp) ?? Date().addingTimeInterval(86400 * 70)
-
-        exams = [
-            ExamEvent(title: "ЕГЭ Русский язык", date: examDate1, categoryId: "russian", targetScore: "90+"),
-            ExamEvent(title: "ЕГЭ Базовая математика", date: examDate2, categoryId: "math", targetScore: "5 (Отлично)"),
-            ExamEvent(title: "ЕГЭ Обществознание", date: examDate3, categoryId: "social", targetScore: "85+"),
-            ExamEvent(title: "ЕГЭ Литература", date: examDate4, categoryId: "literature", targetScore: "90+"),
-            ExamEvent(title: "ДВИ по Журналистике", date: examDate5, categoryId: "journalism", targetScore: "Максимум")
-        ]
     }
 
     private func loadInitialSampleTasks() {

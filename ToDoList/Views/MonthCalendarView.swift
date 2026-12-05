@@ -12,6 +12,7 @@ public struct MonthCalendarView: View {
     @State private var selectedCategoryId: String = "all"
     @State private var activeDaySheet: SelectedCalendarDay? = nil
     @State private var addTaskTargetDate: SelectedCalendarDay? = nil
+    @State private var isShowingPDFExport: Bool = false
 
     private let ruCalendar: Calendar = {
         var cal = Calendar.current
@@ -102,6 +103,24 @@ public struct MonthCalendarView: View {
             .navigationTitle("Календарь")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button(action: {
+                        isShowingPDFExport = true
+                    }) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "doc.richtext")
+                                .font(.system(size: 13, weight: .semibold))
+                            Text("PDF")
+                                .font(.system(size: 12, weight: .bold))
+                        }
+                        .foregroundColor(.accentColor)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(Color.accentColor.opacity(0.12))
+                        .clipShape(Capsule())
+                    }
+                }
+
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button(action: {
                         addTaskTargetDate = SelectedCalendarDay(date: Date())
@@ -122,6 +141,9 @@ public struct MonthCalendarView: View {
             }
             .sheet(item: $addTaskTargetDate) { target in
                 AddTaskView(taskManager: taskManager, initialDate: target.date)
+            }
+            .sheet(isPresented: $isShowingPDFExport) {
+                MonthlyPDFExportView(taskManager: taskManager, initialMonth: currentMonth)
             }
         }
     }
