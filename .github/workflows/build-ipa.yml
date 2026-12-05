@@ -113,11 +113,14 @@ jobs:
 
       - name: Deploy to Appetize.io (Browser iOS Simulator)
         id: appetize
-        if: ${{ secrets.APPETIZE_API_TOKEN != '' }}
         env:
           APPETIZE_TOKEN: ${{ secrets.APPETIZE_API_TOKEN }}
           APPETIZE_PUBLIC_KEY: ${{ secrets.APPETIZE_PUBLIC_KEY }}
         run: |
+          if [ -z "$APPETIZE_TOKEN" ]; then
+            echo "APPETIZE_API_TOKEN is not set, skipping auto-upload to Appetize.io"
+            exit 0
+          fi
           if [ -n "$APPETIZE_PUBLIC_KEY" ]; then
             RESP=$(curl -s -X POST "https://${APPETIZE_TOKEN}@api.appetize.io/v1/apps/${APPETIZE_PUBLIC_KEY}" \
               -F "file=@ToDoList-Simulator.zip" \
