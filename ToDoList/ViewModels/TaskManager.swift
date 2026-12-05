@@ -17,10 +17,17 @@ public class TaskManager: ObservableObject {
         }
     }
 
+    @Published public var dayHighlights: [DayHighlight] = [] {
+        didSet {
+            saveDayHighlights()
+        }
+    }
+
     @Published public var categories: [TaskCategory] = TaskCategory.defaults
 
     private let storageKey = "TodoList_UserTasks_Storage_v1"
     private let examsStorageKey = "TodoList_Exams_Storage_v1"
+    private let dayHighlightsStorageKey = "TodoList_DayHighlights_v1"
     private let widgetSuiteName = "group.com.user.todolist"
     private let widgetStorageKey = "widget_today_tasks"
     private let widgetExamsStorageKey = "widget_exams_list"
@@ -29,6 +36,7 @@ public class TaskManager: ObservableObject {
     public init() {
         loadTasks()
         loadExams()
+        loadDayHighlights()
         NotificationManager.shared.requestAuthorization()
         NotificationManager.shared.cancelLegacyEveningNotifications()
         syncToWidget()
@@ -240,6 +248,40 @@ public class TaskManager: ObservableObject {
             if result.count >= limit { break }
         }
         return result
+    }
+
+    // MARK: - Day Highlights (Calendar Events)
+    public func highlight(for date: Date) -> DayHighlight? {
+        let key = DayHighlight.dayKey(for: date)
+        return dayHighlights.first { $0.id == key }
+    }
+
+    public func setHighlight(for date: Date, title: String, colorHex: String) {
+        let key = DayHighlight.dayKey(for: date)
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            removeHighlight(for: date)
+            return
+        }
+        let item = DayHighlight(id: key, title: trimmed, colorHex: colorHex)
+        if let index = dayHighlights.firstIndex(where: { $0.id == key }) {
+            dayHighlights[index] = item
+        } else {
+            dayHighlights.append(item)
+        }
+    }
+
+    public func removeHighlight(for date: Date) {
+        let key = DayHighlight.dayKey(for: date)
+        dayHighlights.removeAll { $0.id == key }
+    }
+
+    public func highlights(inMonthOf referenceDate: Date) -> [DayHighlight] {
+        dayHighlights.filter { item in
+            guard let date = item.date else { return false }
+            return calendar.isDate(date, equalTo: referenceDate, toGranularity: .month)
+        }
+        .sorted { $0.id < $1.id }
     }
 
     // MARK: - Exams & Olympiads Mutations
@@ -472,6 +514,19 @@ public class TaskManager: ObservableObject {
     private func saveExams() {
         if let encoded = try? JSONEncoder().encode(exams) {
             UserDefaults.standard.set(encoded, forKey: examsStorageKey)
+        }
+    }
+
+    private func saveDayHighlights() {
+        if let encoded = try? JSONEncoder().encode(dayHighlights) {
+            UserDefaults.standard.set(encoded, forKey: dayHighlightsStorageKey)
+        }
+    }
+
+    private func loadDayHighlights() {
+        if let savedData = UserDefaults.standard.data(forKey: dayHighlightsStorageKey),
+           let decoded = try? JSONDecoder().decode([DayHighlight].self, from: savedData) {
+            self.dayHighlights = decoded
         }
     }
 

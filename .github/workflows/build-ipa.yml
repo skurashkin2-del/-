@@ -1,4 +1,4 @@
-name: Build iOS IPA
+name: Build iOS IPA & Simulator
 
 on:
   push:
@@ -7,7 +7,7 @@ on:
 
 jobs:
   build:
-    name: Build Unsigned IPA
+    name: Build IPA & Simulator
     runs-on: macos-15
     permissions:
       contents: write
@@ -22,7 +22,7 @@ jobs:
           sudo xcode-select -s /Applications/Xcode.app
           xcodebuild -version
 
-      - name: Build Archive
+      - name: Build Device Archive (for IPA)
         run: |
           set -o pipefail
           xcodebuild -project ToDoList.xcodeproj \
@@ -45,27 +45,119 @@ jobs:
               exit 1
             }
 
+      - name: Build Simulator App (for Browser Testing via Appetize)
+        run: |
+          set -o pipefail
+          xcodebuild -project ToDoList.xcodeproj \
+            -scheme ToDoList \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath build/SimDerivedData \
+            build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_STYLE=Manual 2>&1 | tee xcodebuild_sim.log || {
+              grep -i -E "error:" xcodebuild_sim.log | head -n 20 | while IFS= read -r line; do
+                echo "::error::$line"
+              done
+              exit 1
+            }
+
       - name: Upload Build Log on Failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: build-failure-log
-          path: xcodebuild.log
+          path: xcodebuild*.log
           retention-days: 7
 
-      - name: Package to IPA
+      - name: Package IPA & Simulator Zip
         run: |
           mkdir -p Payload
           cp -r build/ToDoList.xcarchive/Products/Applications/ToDoList.app Payload/
           zip -qr ToDoList.ipa Payload
           ls -lh ToDoList.ipa
 
-      - name: Upload IPA Artifact
+          SIM_DIR="build/SimDerivedData/Build/Products/Release-iphonesimulator"
+          (cd "$SIM_DIR" && zip -qr "$GITHUB_WORKSPACE/ToDoList-Simulator.zip" ToDoList.app)
+          ls -lh ToDoList-Simulator.zip
+
+      - name: Generate AltStore / Feather / ESign Source (apps.json)
+        run: |
+          IPA_SIZE=$(stat -f%z ToDoList.ipa)
+          BUILD_DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+          SHORT_SHA=$(echo "${GITHUB_SHA}" | cut -c1-7)
+          cat > apps.json <<EOF
+          {
+            "name": "Мой План — Автообновления",
+            "identifier": "com.user.todolist.repo",
+            "sourceURL": "https://github.com/${GITHUB_REPOSITORY}/releases/download/latest/apps.json",
+            "apps": [
+              {
+                "name": "Мой План",
+                "bundleIdentifier": "com.user.todolist",
+                "developerName": "skurashkin2-del",
+                "version": "1.0.${GITHUB_RUN_NUMBER}",
+                "versionDate": "${BUILD_DATE}",
+                "versionDescription": "Сборка #${GITHUB_RUN_NUMBER} (${SHORT_SHA}): месячный календарь с событиями.",
+                "downloadURL": "https://github.com/${GITHUB_REPOSITORY}/releases/download/latest/ToDoList.ipa",
+                "localizedDescription": "Планер подготовки к ЕГЭ и ДВИ с виджетами и месячным календарём.",
+                "size": ${IPA_SIZE},
+                "tintColor": "#6366F1"
+              }
+            ]
+          }
+          EOF
+
+      - name: Deploy to Appetize.io (Browser iOS Simulator)
+        id: appetize
+        if: ${{ secrets.APPETIZE_API_TOKEN != '' }}
+        env:
+          APPETIZE_TOKEN: ${{ secrets.APPETIZE_API_TOKEN }}
+          APPETIZE_PUBLIC_KEY: ${{ secrets.APPETIZE_PUBLIC_KEY }}
+        run: |
+          if [ -n "$APPETIZE_PUBLIC_KEY" ]; then
+            RESP=$(curl -s -X POST "https://${APPETIZE_TOKEN}@api.appetize.io/v1/apps/${APPETIZE_PUBLIC_KEY}" \
+              -F "file=@ToDoList-Simulator.zip" \
+              -F "platform=ios")
+          else
+            RESP=$(curl -s -X POST "https://${APPETIZE_TOKEN}@api.appetize.io/v1/apps" \
+              -F "file=@ToDoList-Simulator.zip" \
+              -F "platform=ios")
+          fi
+          echo "Appetize response: $RESP"
+          PUB_KEY=$(echo "$RESP" | python3 -c "import sys, json; print(json.load(sys.stdin).get('publicKey', ''))" || true)
+          if [ -n "$PUB_KEY" ]; then
+            echo "url=https://appetize.io/app/${PUB_KEY}" >> "$GITHUB_OUTPUT"
+            echo "### 📱 Тестировать в браузере (Appetize.io): https://appetize.io/app/${PUB_KEY}" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload IPA & Simulator Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ToDoList-IPA
-          path: ToDoList.ipa
+          name: ToDoList-Builds
+          path: |
+            ToDoList.ipa
+            ToDoList-Simulator.zip
           retention-days: 14
+
+      - name: Prepare Release Notes
+        env:
+          APPETIZE_URL: ${{ steps.appetize.outputs.url }}
+        run: |
+          {
+            echo "Прямая ссылка на скачивание актуального \`ToDoList.ipa\` для iPhone и \`ToDoList-Simulator.zip\` для браузерного симулятора (Appetize.io)."
+            echo ""
+            echo "**Источник автообновлений для ESign / Feather / AltStore:**"
+            echo "\`https://github.com/${GITHUB_REPOSITORY}/releases/download/latest/apps.json\`"
+            if [ -n "$APPETIZE_URL" ]; then
+              echo ""
+              echo "📱 **Открыть в браузере (Appetize.io):** ${APPETIZE_URL}"
+            fi
+          } > RELEASE_NOTES.md
+          cat RELEASE_NOTES.md
 
       - name: Publish to GitHub Releases (Direct Download)
         uses: softprops/action-gh-release@v2
@@ -73,5 +165,8 @@ jobs:
         with:
           tag_name: latest
           name: "Мой План (Latest IPA)"
-          body: "Прямая ссылка на скачивание актуального .ipa файла приложения. Не требует входа в GitHub!"
-          files: ToDoList.ipa
+          body_path: RELEASE_NOTES.md
+          files: |
+            ToDoList.ipa
+            ToDoList-Simulator.zip
+            apps.json

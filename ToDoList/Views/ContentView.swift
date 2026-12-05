@@ -10,7 +10,7 @@ public enum TaskFilter: String, CaseIterable, Identifiable {
 
 public struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
-    @StateObject private var taskManager = TaskManager()
+    @ObservedObject var taskManager: TaskManager
     @State private var selectedDate: Date = Date()
     @State private var filter: TaskFilter = .all
     @State private var selectedCategoryId: String = "all"
@@ -59,7 +59,9 @@ public struct ContentView: View {
         totalCount == 0 ? 0 : Double(completedCount) / Double(totalCount)
     }
 
-    public init() {}
+    public init(taskManager: TaskManager) {
+        self.taskManager = taskManager
+    }
 
     public var body: some View {
         NavigationView {
