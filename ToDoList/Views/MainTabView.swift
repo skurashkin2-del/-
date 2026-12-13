@@ -1,6 +1,7 @@
 import SwiftUI
 
 public struct MainTabView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var taskManager = TaskManager()
     @ObservedObject private var themeManager = ThemeManager.shared
     @State private var selectedTab: Int = 0
@@ -36,5 +37,10 @@ public struct MainTabView: View {
         }
         .tint(themeManager.accentColor)
         .accentColor(themeManager.accentColor)
+        .onChange(of: scenePhase) {
+            if scenePhase == .active {
+                taskManager.syncIfNeededOnActive()
+            }
+        }
     }
 }

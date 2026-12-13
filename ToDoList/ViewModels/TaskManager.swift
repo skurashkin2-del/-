@@ -14,24 +14,28 @@ public class TaskManager: ObservableObject {
         didSet {
             saveTasks()
             syncToWidget()
+            onLocalDataChanged()
         }
     }
 
     @Published public var dayHighlights: [DayHighlight] = [] {
         didSet {
             saveDayHighlights()
+            onLocalDataChanged()
         }
     }
 
     @Published public var courseBlocks: [CourseBlock] = [] {
         didSet {
             saveCourseBlocks()
+            onLocalDataChanged()
         }
     }
 
     @Published public var categories: [TaskCategory] = TaskCategory.defaults {
         didSet {
             saveCategories()
+            onLocalDataChanged()
         }
     }
 
@@ -39,18 +43,25 @@ public class TaskManager: ObservableObject {
     private let dayHighlightsStorageKey = "TodoList_DayHighlights_v1"
     private let courseBlocksStorageKey = "TodoList_CourseBlocks_v1"
     private let categoriesStorageKey = "TodoList_Categories_v1"
+    private let localUpdatedAtKey = "TodoList_LocalUpdatedAt_v1"
     private let widgetSuiteName = "group.com.user.todolist"
     private let widgetStorageKey = "widget_today_tasks"
     private let calendar = Calendar.current
+
+    private var isInitialLoadFinished: Bool = false
+    private var isApplyingCloudData: Bool = false
+    private var pendingPushWorkItem: DispatchWorkItem? = nil
 
     public init() {
         loadCategories()
         loadTasks()
         loadDayHighlights()
         loadCourseBlocks()
+        isInitialLoadFinished = true
         NotificationManager.shared.requestAuthorization()
         NotificationManager.shared.cancelLegacyEveningNotifications()
         syncToWidget()
+        syncIfNeededOnActive()
     }
 
     // MARK: - Filter by Date and Category
@@ -670,6 +681,121 @@ public class TaskManager: ObservableObject {
 
         // ONLY on the very first install when nothing was saved yet
         loadInitialSampleTasks()
+    }
+
+    // MARK: - Cloud Sync (iPhone <-> PC via Firebase)
+    private var localUpdatedAt: TimeInterval {
+        get { UserDefaults.standard.double(forKey: localUpdatedAtKey) }
+        set { UserDefaults.standard.set(newValue, forKey: localUpdatedAtKey) }
+    }
+
+    private func onLocalDataChanged() {
+        guard isInitialLoadFinished, !isApplyingCloudData else { return }
+        localUpdatedAt = Date().timeIntervalSince1970
+
+        let cloud = CloudSyncService.shared
+        guard cloud.autoSyncEnabled, cloud.isConfigured else { return }
+
+        pendingPushWorkItem?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            self?.pushToCloud()
+        }
+        pendingPushWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0, execute: work)
+    }
+
+    public func syncIfNeededOnActive() {
+        let cloud = CloudSyncService.shared
+        guard cloud.autoSyncEnabled, cloud.isConfigured else { return }
+        syncWithCloud()
+    }
+
+    public func syncWithCloud() {
+        let cloud = CloudSyncService.shared
+        guard cloud.isConfigured else { return }
+
+        cloud.pull { [weak self] result in
+            guard let self = self else { return }
+            switch result {
+            case .success(let remotePayload):
+                if let remote = remotePayload {
+                    if remote.updatedAt > self.localUpdatedAt + 0.5 {
+                        self.applyCloudPayload(remote)
+                    } else if self.localUpdatedAt > remote.updatedAt + 0.5 {
+                        self.pushToCloud()
+                    }
+                } else {
+                    // Empty cloud room -> upload current local state
+                    self.pushToCloud()
+                }
+            case .failure:
+                break
+            }
+        }
+    }
+
+    public func pushToCloud(completion: ((Bool) -> Void)? = nil) {
+        let now = Date().timeIntervalSince1970
+        if localUpdatedAt == 0 {
+            localUpdatedAt = now
+        }
+        let payload = CloudSyncPayload(
+            updatedAt: localUpdatedAt,
+            deviceName: "iPhone",
+            tasks: tasks,
+            dayHighlights: dayHighlights,
+            courseBlocks: courseBlocks,
+            categories: categories
+        )
+        CloudSyncService.shared.push(payload: payload) { result in
+            switch result {
+            case .success:
+                completion?(true)
+            case .failure:
+                completion?(false)
+            }
+        }
+    }
+
+    public func forcePullFromCloud(completion: ((Bool) -> Void)? = nil) {
+        CloudSyncService.shared.pull { [weak self] result in
+            guard let self = self else { return }
+            switch result {
+            case .success(let remote):
+                if let remote = remote {
+                    self.applyCloudPayload(remote)
+                    completion?(true)
+                } else {
+                    completion?(false)
+                }
+            case .failure:
+                completion?(false)
+            }
+        }
+    }
+
+    private func applyCloudPayload(_ payload: CloudSyncPayload) {
+        isApplyingCloudData = true
+        defer { isApplyingCloudData = false }
+
+        var newCategories = payload.categories.isEmpty ? TaskCategory.defaults : payload.categories
+        if !newCategories.contains(where: { $0.id == "all" }) {
+            newCategories.insert(TaskCategory.defaults[0], at: 0)
+        }
+        self.categories = newCategories
+
+        let validIds = Set(newCategories.map { $0.id })
+        let fallbackId = newCategories.first(where: { $0.id != "all" })?.id ?? "russian"
+        self.tasks = payload.tasks.map { item in
+            var t = item
+            if !validIds.contains(t.categoryId) {
+                t.categoryId = fallbackId
+            }
+            return t
+        }
+        self.dayHighlights = payload.dayHighlights
+        self.courseBlocks = payload.courseBlocks
+        self.localUpdatedAt = payload.updatedAt > 0 ? payload.updatedAt : Date().timeIntervalSince1970
     }
 
     private func saveCategories() {

@@ -4,6 +4,7 @@ public struct SettingsView: View {
     @Environment(\.presentationMode) var presentationMode
     @ObservedObject var taskManager: TaskManager
     @ObservedObject var themeManager = ThemeManager.shared
+    @ObservedObject var cloudSync = CloudSyncService.shared
 
     @State private var customColor: Color = ThemeManager.shared.accentColor
     @State private var iconError: String? = nil
@@ -16,6 +17,25 @@ public struct SettingsView: View {
     public var body: some View {
         NavigationView {
             List {
+                // MARK: - Cloud Sync (iPhone <-> PC)
+                Section(header: Text("Связь с ноутбуком")) {
+                    NavigationLink(destination: CloudSyncSettingsView(taskManager: taskManager)) {
+                        HStack(spacing: 12) {
+                            Image(systemName: cloudSync.isConfigured ? "laptopcomputer.and.iphone" : "icloud")
+                                .font(.system(size: 18))
+                                .foregroundColor(cloudSync.isConfigured ? .green : themeManager.accentColor)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Синхронизация с ПК")
+                                    .font(.system(size: 16, weight: .semibold))
+                                Text(cloudSync.isConfigured ? "Подключено • \(cloudSync.sanitizedSyncCode)" : "Настроить дублирование на ноутбук")
+                                    .font(.system(size: 12))
+                                    .foregroundColor(cloudSync.isConfigured ? .green : .secondary)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+
                 // MARK: - Subjects / Categories Editor
                 Section(header: Text("Учёба и предметы")) {
                     NavigationLink(destination: CategoryEditorView(taskManager: taskManager)) {

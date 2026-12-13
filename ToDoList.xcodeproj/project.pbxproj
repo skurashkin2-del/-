@@ -29,6 +29,8 @@
 		F10100000000000000000005 /* CategoryEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20100000000000000000005 /* CategoryEditorView.swift */; };
 		F10100000000000000000006 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20100000000000000000006 /* SettingsView.swift */; };
 		F10100000000000000000007 /* CopyScheduleSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20100000000000000000007 /* CopyScheduleSheet.swift */; };
+		F10100000000000000000008 /* CloudSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20100000000000000000008 /* CloudSyncService.swift */; };
+		F10100000000000000000009 /* CloudSyncSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20100000000000000000009 /* CloudSyncSettingsView.swift */; };
 		2EA25826B7191AC04A0C8A9F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 51E71D20947AEDCC270BC4AA /* Assets.xcassets */; };
 		F10200000000000000000001 /* AppIconDark@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = F20200000000000000000001 /* AppIconDark@2x.png */; };
 		F10200000000000000000002 /* AppIconDark@3x.png in Resources */ = {isa = PBXBuildFile; fileRef = F20200000000000000000002 /* AppIconDark@3x.png */; };
@@ -89,6 +91,8 @@
 		F20100000000000000000005 /* CategoryEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CategoryEditorView.swift; sourceTree = "<group>"; };
 		F20100000000000000000006 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		F20100000000000000000007 /* CopyScheduleSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CopyScheduleSheet.swift; sourceTree = "<group>"; };
+		F20100000000000000000008 /* CloudSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudSyncService.swift; sourceTree = "<group>"; };
+		F20100000000000000000009 /* CloudSyncSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudSyncSettingsView.swift; sourceTree = "<group>"; };
 		F20200000000000000000001 /* AppIconDark@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "AppIconDark@2x.png"; sourceTree = "<group>"; };
 		F20200000000000000000002 /* AppIconDark@3x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "AppIconDark@3x.png"; sourceTree = "<group>"; };
 		F20200000000000000000003 /* AppIconEmerald@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "AppIconEmerald@2x.png"; sourceTree = "<group>"; };
@@ -170,6 +174,7 @@
 			children = (
 				575771B773667BD17E829D0A /* NotificationManager.swift */,
 				F20100000000000000000002 /* ThemeManager.swift */,
+				F20100000000000000000008 /* CloudSyncService.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -200,6 +205,7 @@
 				F20100000000000000000005 /* CategoryEditorView.swift */,
 				F20100000000000000000006 /* SettingsView.swift */,
 				F20100000000000000000007 /* CopyScheduleSheet.swift */,
+				F20100000000000000000009 /* CloudSyncSettingsView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -355,6 +361,8 @@
 				F10100000000000000000005 /* CategoryEditorView.swift in Sources */,
 				F10100000000000000000006 /* SettingsView.swift in Sources */,
 				F10100000000000000000007 /* CopyScheduleSheet.swift in Sources */,
+				F10100000000000000000008 /* CloudSyncService.swift in Sources */,
+				F10100000000000000000009 /* CloudSyncSettingsView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

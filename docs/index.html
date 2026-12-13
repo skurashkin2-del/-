@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Мой План — ПК-версия</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" href="icon-192.png" />
+  <meta name="theme-color" content="#6366f1" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar Navigation -->
+    <aside class="sidebar">
+      <div class="brand">
+        <img src="icon-192.png" alt="Мой План" class="brand-logo" />
+        <div>
+          <div class="brand-title">Мой План</div>
+          <div class="brand-sub">Синхронизация с iPhone</div>
+        </div>
+      </div>
+
+      <nav class="nav-list">
+        <button class="nav-item active" data-tab="plan">
+          <span class="nav-icon">📋</span>
+          <span>План</span>
+        </button>
+        <button class="nav-item" data-tab="calendar">
+          <span class="nav-icon">🗓️</span>
+          <span>Календарь</span>
+        </button>
+        <button class="nav-item" data-tab="backlog">
+          <span class="nav-icon">📥</span>
+          <span>Без даты</span>
+          <span class="nav-badge" id="backlogBadge" hidden>0</span>
+        </button>
+        <button class="nav-item" data-tab="courses">
+          <span class="nav-icon">🕒</span>
+          <span>Курсы</span>
+        </button>
+        <button class="nav-item" data-tab="stats">
+          <span class="nav-icon">📊</span>
+          <span>Продуктивность</span>
+        </button>
+        <button class="nav-item" data-tab="settings">
+          <span class="nav-icon">⚙️</span>
+          <span>Настройки и Связь</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="sync-card" id="sidebarSyncCard">
+          <div class="sync-status-row">
+            <span class="sync-dot" id="syncDot"></span>
+            <span class="sync-label" id="syncLabel">Локальный режим</span>
+          </div>
+          <div class="sync-time" id="syncTime">Настрой Firebase в Настройках</div>
+          <button class="btn btn-soft btn-sm full-width" id="btnSyncNow">↻ Синхронизировать</button>
+        </div>
+
+        <div class="theme-quick-row">
+          <button class="btn btn-ghost btn-sm" id="btnToggleTheme" title="Светлая / Тёмная тема">🌓 Тема</button>
+          <button class="btn btn-primary btn-sm" id="btnGlobalAdd">+ Задача</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="main-area">
+      <!-- Mobile/Compact Top Bar -->
+      <header class="mobile-bar">
+        <div class="mobile-brand">
+          <img src="icon-192.png" class="mobile-logo" alt="" />
+          <strong>Мой План</strong>
+        </div>
+        <div class="mobile-actions">
+          <button class="btn btn-soft btn-sm" id="btnMobileSync">↻</button>
+          <button class="btn btn-primary btn-sm" id="btnMobileAdd">+ Задача</button>
+        </div>
+      </header>
+
+      <div class="content-scroll" id="mainContent">
+        <!-- Rendered dynamically by app.js -->
+      </div>
+    </main>
+  </div>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="mobile-bottom-nav">
+    <button class="mnav-item active" data-tab="plan"><span>📋</span><small>План</small></button>
+    <button class="mnav-item" data-tab="calendar"><span>🗓️</span><small>Календарь</small></button>
+    <button class="mnav-item" data-tab="backlog"><span>📥</span><small>Без даты</small></button>
+    <button class="mnav-item" data-tab="courses"><span>🕒</span><small>Курсы</small></button>
+    <button class="mnav-item" data-tab="settings"><span>⚙️</span><small>Связь</small></button>
+  </nav>
+
+  <!-- Generic Modal Container -->
+  <div class="modal-backdrop" id="modalBackdrop" hidden>
+    <div class="modal-card" id="modalCard">
+      <!-- Dynamic modal content -->
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast" id="toast" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
